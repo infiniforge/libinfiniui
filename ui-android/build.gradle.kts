@@ -6,19 +6,27 @@ plugins {
 // Resolve shared artwork relative to this library instead of the consuming
 // Gradle root so standalone viewer applications can include viewer-common.
 val themeSource = layout.projectDirectory.dir("../themes/icon-theme/default theme")
+val customIconSource = layout.projectDirectory.dir("../themes/icon-theme/icon/place-category-artwork")
+val customIconBases = layout.projectDirectory.dir("../themes/icon-theme/icon/bases")
+val fileIconOverrides = layout.projectDirectory.file("../themes/icon-theme/icon/file-icon-overrides.csv")
 val themeBuilder = layout.projectDirectory.file("../themes/icon-theme/icon/scripts/build_icon_theme.py")
 val themeBuildRoot = layout.buildDirectory.dir("generated/default-icon-theme")
 val prepareDefaultIconTheme by tasks.registering(Exec::class) {
     description = "Package the default icon theme directly from its submodule"
     inputs.dir(themeSource.dir("svg"))
+    inputs.dir(customIconSource)
+    inputs.dir(customIconBases)
+    inputs.file(fileIconOverrides)
     inputs.file(themeSource.file("metadata.csv"))
     inputs.file(themeBuilder)
+    inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/generate_icons.py"))
     inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/icon_style.py"))
     outputs.dir(themeBuildRoot)
     commandLine(providers.gradleProperty("iconThemePython").orElse("python3").get(),
-        themeBuilder.asFile.absolutePath, "--no-layout",
+        themeBuilder.asFile.absolutePath, "--no-layout", "--compact-aliases",
         "--assets-dir", themeBuildRoot.get().dir("assets").asFile.absolutePath,
-        "--kotlin-dir", themeBuildRoot.get().dir("kotlin").asFile.absolutePath)
+        "--kotlin-dir", themeBuildRoot.get().dir("kotlin").asFile.absolutePath,
+        "--overlays-dir", themeBuildRoot.get().dir("generated-overlays").asFile.absolutePath)
 }
 
 android {

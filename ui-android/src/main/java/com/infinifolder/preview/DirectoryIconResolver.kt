@@ -13,6 +13,21 @@ object DirectoryIconResolver {
     fun isExplicitIconFileName(name: String): Boolean =
         isIconName(name.lowercase())
 
+    /** A file's sibling override keeps the complete target name and the artwork extension. */
+    fun isAssociatedOverrideFileName(iconName: String, targetName: String): Boolean {
+        if (targetName.isEmpty()) return false
+        val prefixes = listOf(".icon.$targetName.", ".icon-$targetName.")
+        return prefixes.any { iconName.startsWith(it, ignoreCase = false) && iconName.length > it.length }
+    }
+
+    /** Rename only the target segment; preserve legacy/canonical prefix and image extension. */
+    fun associatedOverrideName(iconName: String, oldTargetName: String, newTargetName: String): String? {
+        if (oldTargetName.isEmpty() || newTargetName.isEmpty()) return null
+        val prefix = listOf(".icon.$oldTargetName.", ".icon-$oldTargetName.")
+            .firstOrNull { iconName.startsWith(it, ignoreCase = false) && iconName.length > it.length } ?: return null
+        return prefix.substringBefore(oldTargetName) + newTargetName + iconName.substring(prefix.length)
+    }
+
     /**
      * Determines the `.icon.<ext>` file name and MIME type to write inside a folder
      * when the user selects an image from the system image selector.
@@ -56,7 +71,7 @@ object DirectoryIconResolver {
 
     fun priority(name: String): Int {
         val lower = name.lowercase()
-        return if (isCoverName(lower)) 0 else 1
+        return if (isIconName(lower)) 0 else 1
     }
 
     /**
@@ -85,7 +100,11 @@ object DirectoryIconResolver {
             val name = entry.metadata.name
             val matched = if (caseSensitive) name == "cover" || name.startsWith("cover.") || name == ".icon" || name.startsWith(".icon.")
                 else isDirectoryIconFileName(name)
-            matched && entry.metadata.canRead && !entry.metadata.isSymbolicLink && isCandidateIconEntry(entry)
+            val belongsToFile = isExplicitIconFileName(name) && entries.any { owner ->
+                owner.ref != entry.ref && !owner.metadata.isDirectory &&
+                    isAssociatedOverrideFileName(name, owner.metadata.name)
+            }
+            matched && !belongsToFile && entry.metadata.canRead && !entry.metadata.isSymbolicLink && isCandidateIconEntry(entry)
         }.sortedWith(compareBy<ResourceEntry> { priority(it.metadata.name) }
             .thenBy { formatOrder.indexOf(ImageFormats.extension(it.metadata.name)).let { index -> if(index<0) Int.MAX_VALUE else index } }
             .thenBy { it.metadata.name.lowercase(java.util.Locale.ROOT) }.thenBy { it.metadata.name })

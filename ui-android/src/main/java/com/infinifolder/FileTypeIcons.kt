@@ -25,6 +25,7 @@ object FileTypeIcons {
     }
 
     private val pictures = mutableMapOf<String, Picture?>()
+    private val overlayPictures = mutableMapOf<String, Picture?>()
 
     /** Records the canonical SVG once per base, then draws from memory at any size. */
     private fun drawBase(canvas: Canvas, base: String) {
@@ -50,15 +51,61 @@ object FileTypeIcons {
         cache.put(key,bitmap);return bitmap
     }
 
-    private fun associatedExtension(name: String, mime: String): String? {
+    fun hasStampedFileOverride(meta: ResourceMetadata, mime: String): Boolean {
+        val extension = explicitOverrideExtension(meta.name)
+        val normalizedMime = MimeRegistry.normalize(mime)
+        return (extension != null && extension in BundledIconStyle.FILE_ICON_EXTENSION_OVERLAYS) ||
+            normalizedMime in BundledIconStyle.FILE_ICON_MIME_OVERLAYS
+    }
+
+    private fun explicitOverrideExtension(name: String): String? {
         val lower = name.lowercase(Locale.ROOT)
         var dot = lower.indexOf('.')
         while (dot >= 0) {
             val extension = lower.substring(dot + 1)
-            if (BundledDefaultThemeInfo.EXTENSION_MIME_TYPES[extension] == mime) return extension
+            if (extension in BundledDefaultThemeInfo.FILE_ICON_EXTENSION_OVERRIDES) return extension
             dot = lower.indexOf('.', dot + 1)
         }
         return null
+    }
+
+    private fun associatedExtension(name: String, mime: String): String? =
+        explicitOverrideExtension(name) ?: run {
+            val lower = name.lowercase(Locale.ROOT)
+            var dot = lower.indexOf('.')
+            while (dot >= 0) {
+                val extension = lower.substring(dot + 1)
+                if (BundledDefaultThemeInfo.EXTENSION_MIME_TYPES[extension] == mime) return@run extension
+                dot = lower.indexOf('.', dot + 1)
+            }
+            null
+        }
+
+    /** Repository-supplied overlay fallback; does not depend on theme extraction. */
+    private fun fileOverrideOverlay(extension: String?, mime: String): Pair<String, String>? {
+        val extensionOverrideExists = extension != null &&
+            extension in BundledDefaultThemeInfo.FILE_ICON_EXTENSION_OVERRIDES
+        val extensionOverlay = extension?.let(BundledIconStyle.FILE_ICON_EXTENSION_OVERLAYS::get)
+        val mimeOverrideExists = mime in BundledDefaultThemeInfo.FILE_ICON_MIME_OVERRIDES
+        val mimeOverlay = BundledIconStyle.FILE_ICON_MIME_OVERLAYS[mime]
+        if (mimeOverrideExists && mimeOverlay != null && extensionOverlay == null)
+            return "mime:$mime" to mimeOverlay
+        if (extensionOverrideExists) return extensionOverlay?.let { "extension:$extension" to it }
+        return mimeOverlay?.let { "mime:$mime" to it }
+    }
+
+    private fun drawOverlay(canvas: Canvas, overlay: Pair<String, String>?) {
+        overlay ?: return
+        val (key, source) = overlay
+        if (!overlayPictures.containsKey(key)) overlayPictures[key] = runCatching {
+            val svg = SVG.getFromString(source)
+            svg.setDocumentWidth(128f); svg.setDocumentHeight(128f)
+            val picture = Picture()
+            val recording = picture.beginRecording(128, 128)
+            try { svg.renderToCanvas(recording) } finally { picture.endRecording() }
+            picture
+        }.onFailure { DiagnosticLog.record("icon.default.overlay.failed", "key=$key", it) }.getOrNull()
+        overlayPictures[key]?.let(canvas::drawPicture)
     }
 
     /** Runtime parser registrations may add an extension without a theme-specific icon. */
@@ -106,8 +153,22 @@ object FileTypeIcons {
         val audio=AudioIconFormats.isAudio(mime)
         val audioLabel=if(audio)AudioIconFormats.label(meta.name,mime) else null
         val themeExtension = associatedExtension(meta.name, mime)
+        val fileOverlay = fileOverrideOverlay(themeExtension, mime)
         val labelExtension = themeExtension ?: runtimeAssociatedExtension(meta.name, mime)
-        val base = themeExtension?.let(BundledIconStyle.EXTENSION_BASES::get)
+        val explicitExtension = explicitOverrideExtension(meta.name)
+        val mimeOverrideHasOverlay = mime in BundledDefaultThemeInfo.FILE_ICON_MIME_OVERRIDES &&
+            mime in BundledIconStyle.FILE_ICON_MIME_OVERLAYS
+        val extensionOverrideHasOverlay = explicitExtension?.let {
+            it in BundledIconStyle.FILE_ICON_EXTENSION_OVERLAYS
+        } == true
+        val preferMimeOverride = mimeOverrideHasOverlay && !extensionOverrideHasOverlay
+        val overrideBase = when {
+            preferMimeOverride -> BundledIconStyle.MIME_BASES[mime]
+            explicitExtension != null -> BundledIconStyle.EXTENSION_BASES[explicitExtension]
+            mime in BundledDefaultThemeInfo.FILE_ICON_MIME_OVERRIDES -> BundledIconStyle.MIME_BASES[mime]
+            else -> null
+        }
+        val base = overrideBase ?: themeExtension?.let(BundledIconStyle.EXTENSION_BASES::get)
             ?: BundledIconStyle.MIME_BASES[mime] ?: when {
                 mime.startsWith("font/") || mime == "application/font-sfnt" -> "document"
                 audio -> "audio"
@@ -129,12 +190,13 @@ object FileTypeIcons {
         val documentLabel=DocumentFormats.forMime(mime)?.let {DocumentFormats.canonicalExtension(meta.name,mime)}
         val label = (audioLabel ?: labelExtension ?: documentLabel ?: if(text)"TXT" else if(known)mimeLabel else extension.ifBlank {"FILE"}).uppercase(Locale.ROOT).filter { it.isLetterOrDigit() || it == '+' || it == '-' || it == '.' }.take(8).ifBlank { "FILE" }
         val size = requestedSize.coerceIn(1, 1024)
-        val key = "$base:$label:$size"
+        val key = "$base:$label:${fileOverlay?.first.orEmpty()}:$size"
         cache.get(key)?.let { return it }
         val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.scale(size / 128f, size / 128f)
         drawBase(canvas, base)
+        drawOverlay(canvas, fileOverlay)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BundledIconStyle.labelColor(label) }
         canvas.drawRoundRect(5f, 96f, 123f, 123f, 8f, 8f, paint)
         paint.color = Color.WHITE; paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f

@@ -13,9 +13,20 @@ applications do not construct or include that graph. `MediaSourceAdapter`
 consumes Android content references from libinfiniselect and third-party sources.
 It never treats a foreign provider's opaque document ID as a local filename.
 
-The icon theme is pinned under `themes/icon-theme`. Its builder packages artwork
-once in this library's assets and generates its Kotlin registry. Apps do not
-bundle independent copies of the same theme source.
+The canonical icon-theme source is
+[infiniforge/infini-icon-theme](https://github.com/infiniforge/infini-icon-theme),
+pinned under `themes/icon-theme`. Its builder packages artwork once in this
+library's assets and generates its Kotlin registry. Place/category assets and
+their alias CSV live in the theme repository's `icon/place-category-artwork/` source directory; the
+build derives folder overlays, category artwork, and matching emulator file
+icons there. The themes/icon-theme/icon/file-icon-overrides.csv table maps file
+extensions or MIME types to shared pictogram bases and optional system artwork;
+the cdrom.svg base covers generic optical-disc files. The APK theme stores
+each SVG once and links its logical names in the ZIP; the shared extractor
+resolves links or copies the source when needed. The packager exposes
+theme-source, base-source, appearance and palette hooks; only the existing
+default style is registered. Apps do not bundle independent copies of the
+theme source.
 
 ## Standalone build
 

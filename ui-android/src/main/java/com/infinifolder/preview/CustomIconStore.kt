@@ -19,6 +19,7 @@ class CustomIconStore(baseDir: File) {
     private val indexFile = File(iconsDir, "index.json")
     private val mimeToFileName = ConcurrentHashMap<String, String>()
     private val mimeBitmaps = ConcurrentHashMap<String, Bitmap>()
+    private val mimeBitmapStamps = ConcurrentHashMap<String, String>()
 
     private var indexStamp = ""
     val revision: String get() = if(indexFile.isFile)"${java.nio.file.Files.getLastModifiedTime(indexFile.toPath())}:${indexFile.length()}" else "missing"
@@ -28,27 +29,54 @@ class CustomIconStore(baseDir: File) {
 
     private fun loadIndex() {
         try {
-            if (!indexFile.exists()) return
-            val json = JSONObject(indexFile.readText(Charsets.UTF_8))
-            mimeToFileName.clear(); mimeBitmaps.clear()
-            val keys = json.keys()
-            while (keys.hasNext()) {
-                val k = keys.next()
-                val fileName = json.optString(k, "")
-                if (fileName.isNotEmpty()) {
-                    mimeToFileName[k] = fileName
+            val updated = linkedMapOf<String, String>()
+            if (indexFile.isFile) {
+                val json = JSONObject(indexFile.readText(Charsets.UTF_8))
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val rawKey = keys.next()
+                    val key = normalizeMimeKey(rawKey)
+                    val fileName = json.optString(rawKey, "")
+                    if (rawKey.isNotBlank() && fileName.isNotEmpty()) updated[key] = fileName
                 }
             }
+            val changedKeys = (mimeToFileName.keys + updated.keys).filter { key ->
+                mimeToFileName[key] != updated[key]
+            }
+            changedKeys.forEach { key ->
+                val fileName = updated[key]
+                if (fileName == null) {
+                    mimeToFileName.remove(key)
+                    mimeBitmapStamps.remove(key)
+                } else {
+                    mimeToFileName[key] = fileName
+                }
+                mimeBitmaps.remove(key)
+            }
+            updated.keys.forEach(::refreshMimeBitmapStamp)
+            mimeBitmapStamps.keys.filter { it !in updated }.forEach(mimeBitmapStamps::remove)
             indexStamp = revision
         } catch (_: Exception) {}
     }
     @Synchronized private fun refreshIndex() { if (indexStamp != revision) loadIndex() }
     private fun safeFile(name:String):File? = File(iconsDir,name).takeIf {it.canonicalPath.startsWith(iconsDir.canonicalPath+File.separator)}
+    private fun mimeFileStamp(key: String): String {
+        val file = mimeToFileName[key]?.let(::safeFile)?.takeIf { it.isFile } ?: return "missing"
+        return runCatching { "${file.length()}:${java.nio.file.Files.getLastModifiedTime(file.toPath())}" }
+            .getOrDefault("${file.length()}:${file.lastModified()}")
+    }
+    private fun refreshMimeBitmapStamp(key: String) {
+        val stamp = mimeFileStamp(key)
+        val previous = mimeBitmapStamps.put(key, stamp)
+        if (previous != null && previous != stamp) mimeBitmaps.remove(key)
+    }
     @Synchronized fun clearMimeIcon(mimeKey: String) {
         refreshIndex()
         val key = normalizeMimeKey(mimeKey)
         mimeToFileName.remove(key)?.let { safeFile(it)?.delete() }
-        mimeBitmaps.remove(key); saveIndex()
+        mimeBitmaps.remove(key)
+        mimeBitmapStamps.remove(key)
+        saveIndex()
     }
 
     @Synchronized
@@ -80,6 +108,7 @@ class CustomIconStore(baseDir: File) {
         val outFile = File(iconsDir, fileName)
         outFile.writeBytes(bytes)
         mimeToFileName[normalizedMime] = fileName
+        mimeBitmapStamps[normalizedMime] = mimeFileStamp(normalizedMime)
         if (decodedBitmap != null) {
             mimeBitmaps[normalizedMime] = decodedBitmap
         } else {
@@ -94,17 +123,24 @@ class CustomIconStore(baseDir: File) {
         return outFile
     }
 
-    fun getCachedMimeBitmap(mimeKey: String): Bitmap? { refreshIndex(); return mimeBitmaps[normalizeMimeKey(mimeKey)] }
+    fun getCachedMimeBitmap(mimeKey: String): Bitmap? {
+        refreshIndex()
+        val key = normalizeMimeKey(mimeKey)
+        refreshMimeBitmapStamp(key)
+        return mimeBitmaps[key]
+    }
 
     fun getMimeIconBitmap(mimeKey: String, fallbackDecoder: ((File) -> Bitmap?)? = null): Bitmap? {
         refreshIndex()
         val normalizedMime = normalizeMimeKey(mimeKey)
+        refreshMimeBitmapStamp(normalizedMime)
         mimeBitmaps[normalizedMime]?.let { return it }
         val file = getMimeIconFile(normalizedMime) ?: return null
         val decoded = (try { BitmapFactory.decodeFile(file.absolutePath) } catch (_: Throwable) { null })
             ?: fallbackDecoder?.invoke(file)
         if (decoded != null) {
             mimeBitmaps[normalizedMime] = decoded
+            mimeBitmapStamps[normalizedMime] = mimeFileStamp(normalizedMime)
         }
         return decoded
     }
@@ -118,7 +154,9 @@ class CustomIconStore(baseDir: File) {
     }
 
     fun hasMimeIcon(mimeKey: String): Boolean {
+        refreshIndex()
         val normalizedMime = normalizeMimeKey(mimeKey)
+        refreshMimeBitmapStamp(normalizedMime)
         return mimeBitmaps.containsKey(normalizedMime) || getMimeIconFile(normalizedMime) != null
     }
 

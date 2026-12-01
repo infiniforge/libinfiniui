@@ -10,7 +10,6 @@ import com.infinifolder.model.ResourceEntry
 import com.infinifolder.model.ResourceMetadata
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
-import org.apache.commons.compress.archivers.zip.ZipArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
@@ -35,7 +34,7 @@ class IconThemeManager(private val context: Context) {
     @Volatile private var defaultPrepared = false
     @Volatile private var defaultPreparationFailed = false
     private val defaultThemeRoot = File(context.filesDir,
-        "bundled_icon_themes/${BundledDefaultThemeInfo.REVISION}/${BundledDefaultThemeInfo.ID}")
+        "bundled_icon_themes/${BundledDefaultThemeInfo.REVISION}-$DEFAULT_INSTALL_VERSION/${BundledDefaultThemeInfo.ID}")
 
     private fun defaultThemeInfo() = IconThemeInfo(BundledDefaultThemeInfo.PREFERENCE_ID,
         BundledDefaultThemeInfo.NAME, "Bundled InfiniFolder artwork", defaultThemeRoot,
@@ -124,7 +123,7 @@ class IconThemeManager(private val context: Context) {
         val revision = shared.getInt("icon_theme_revision", 0)
         if (saved != loadedThemeId || revision != loadedRevision) synchronized(this) {
             if (saved != loadedThemeId || revision != loadedRevision) {
-                if (revision != loadedRevision) themeCache.clear()
+                if (revision != loadedRevision) saved?.let(themeCache::remove)
                 if (saved.isNullOrBlank()) activeTheme = null else loadTheme(saved)
                 loadedThemeId = saved
                 loadedRevision = revision
@@ -265,7 +264,7 @@ class IconThemeManager(private val context: Context) {
         val finalIndex = File(targetDir, "index.theme")
         val result = FreeDesktopThemeParser.parse(finalIndex, targetDir, isSystem = false)
             ?: throw IllegalStateException("Failed to parse imported theme")
-        themeCache.clear()
+        themeCache.remove(result.id)
         shared.edit().putInt("icon_theme_revision", shared.getInt("icon_theme_revision", 0) + 1).apply()
         return result
     }
@@ -306,7 +305,7 @@ class IconThemeManager(private val context: Context) {
             val result = FreeDesktopThemeParser.parse(finalIndex, targetDir, isSystem = false)
                 ?: throw IllegalStateException("Theme verification failed after install")
 
-            themeCache.clear()
+            themeCache.remove(result.id)
             shared.edit().putInt("icon_theme_revision", shared.getInt("icon_theme_revision", 0) + 1).apply()
             progressCallback?.invoke("Theme '${result.name}' installed successfully!")
             return result
@@ -487,12 +486,12 @@ class IconThemeManager(private val context: Context) {
                 extractTar(TarArchiveInputStream(bis), destination, deferredSymlinks)
             }
             lowerName.endsWith(".zip") -> {
-                extractZip(ZipArchiveInputStream(bis), destination, deferredSymlinks)
+                IconThemeZipExtractor.extract(bis, destination, deferredSymlinks)
             }
             else -> {
                 // Try zip first, then tar
                 try {
-                    extractZip(ZipArchiveInputStream(bis), destination, deferredSymlinks)
+                    IconThemeZipExtractor.extract(bis, destination, deferredSymlinks)
                 } catch (_: Exception) {
                     val retryBis = BufferedInputStream(openStream())
                     extractTar(TarArchiveInputStream(retryBis), destination, deferredSymlinks)
@@ -549,56 +548,35 @@ class IconThemeManager(private val context: Context) {
         }
     }
 
-    private fun extractZip(zipIn: ZipArchiveInputStream, destination: File, symlinks: MutableMap<File, String>) {
-        zipIn.use { input ->
-            var entry = input.nextEntry
-            while (entry != null) {
-                val cleanName = entry.name.trimStart('/', '\\')
-                if (cleanName.isNotEmpty()) {
-                    val destFile = File(destination, cleanName)
-                    if (destFile.canonicalPath.startsWith(destination.canonicalPath + File.separator)) {
-                        if (entry.isDirectory) {
-                            destFile.mkdirs()
-                        } else if (entry.isUnixSymlink) {
-                            destFile.parentFile?.mkdirs()
-                            val target = try { io.github.gretchycat.infinistream.readBytes(input, 4096) }
-                            catch (error: io.github.gretchycat.infinistream.StreamLimitExceededException) {
-                                throw java.io.IOException("Icon theme symlink target is too long", error)
-                            }
-                            symlinks[destFile] = target.toString(Charsets.UTF_8)
-                        } else {
-                            destFile.parentFile?.mkdirs()
-                            FileOutputStream(destFile).use { out ->
-                                io.github.gretchycat.infinistream.copy(input, out)
-                            }
-                        }
-                    }
-                }
-                entry = input.nextEntry
-            }
-        }
-    }
 
     /**
      * Resolves an icon for a file by examining its MIME type, extension, and generic fallbacks.
      */
     private fun cachedThemeIcon(theme:FreeDesktopIconTheme,name:String,size:Int):Bitmap? {
-        val file=theme.findIconFile(name,size) ?: return null
+        val folder = name.startsWith("folder") || name == "inode-directory" || name == "user-home"
+        val file=theme.findIconFile(name,size) ?: run {
+            if (folder) traceFolder("lookup:$name:$size", "icon=$name size=$size theme=${theme.info.id} root=${theme.info.rootDir} result=missing prepared=$defaultPrepared failed=$defaultPreparationFailed")
+            return null
+        }
         val sibling=File(file.parentFile,"$name.png")
         val index=File(theme.info.rootDir,"index.theme")
         val key="theme-render-v1:${revision()}:${theme.info.rootDir.absolutePath}:$name:$size:"+
             "${index.lastModified()}:${index.length()}:${file.absolutePath}:${file.lastModified()}:${file.length()}:"+
             "${sibling.lastModified()}:${sibling.length()}"
-        diskRenderMemory.get(key)?.let {return it}
+        fun trace(result: String) {
+            if (folder) traceFolder("lookup:$name:$size", "icon=$name size=$size theme=${theme.info.id} file=$file canonical=${runCatching { file.canonicalPath }.getOrNull()} bytes=${file.length()} result=$result")
+        }
+        diskRenderMemory.get(key)?.let {trace("memory-hit bitmap=${it.generationId}");return it}
         val cached=ThemeIconDiskCache.read(diskCacheDir,key)
-        val bitmap=cached ?: theme.getIconBitmap(name,size) ?: return null
+        val bitmap=cached ?: theme.getIconBitmap(name,size) ?: run { trace("render-failed");return null }
+        trace("${if(cached!=null) "disk-hit" else "decoded"} bitmap=${bitmap.generationId}")
         diskRenderMemory.put(key,bitmap)
         if(cached==null)ThemeIconDiskCache.enqueueWrite(diskCacheDir,key,bitmap)
         return bitmap
     }
 
     fun revision(): String = "${getActiveThemeId()}:${shared.getInt("icon_theme_revision", 0)}:" +
-        if (getActiveThemeId() == BundledDefaultThemeInfo.PREFERENCE_ID) BundledDefaultThemeInfo.REVISION else ""
+        if (getActiveThemeId() == BundledDefaultThemeInfo.PREFERENCE_ID) "${BundledDefaultThemeInfo.REVISION}:$DEFAULT_INSTALL_VERSION" else ""
     fun resolveLogicalIcon(name: String, size: Int): Bitmap? {
         refreshActiveTheme(); if(name.isBlank() || name.contains('/') || name.contains('\\')) return null
         val key=revision()
@@ -612,7 +590,9 @@ class IconThemeManager(private val context: Context) {
         val id=getActiveThemeId()
         if(id.isNullOrBlank())return null
         val candidates=if(meta.isDirectory)buildFolderIconCandidates(meta.name)
-            else bundledExtensionIcons(meta.name, com.infinifolder.mime.MimeRegistry.effective(meta.name,meta.mimeType)) + buildMimeIconCandidates(meta)
+            else bundledExtensionIcons(meta.name, com.infinifolder.mime.MimeRegistry.effective(meta.name,meta.mimeType)) +
+                bundledMimeOverrideIcons(com.infinifolder.mime.MimeRegistry.effective(meta.name,meta.mimeType)) +
+                buildMimeIconCandidates(meta)
         val key=revision()
         return candidates.filterNot { !meta.isDirectory && it in setOf("application-octet-stream","unknown",
             "text-x-generic","image-x-generic","video-x-generic","audio-x-generic","font-x-generic","package-x-generic") }
@@ -626,7 +606,8 @@ class IconThemeManager(private val context: Context) {
     fun resolveMimeSpecific(mime:String,size:Int,iconName:String?,fileName:String?):Bitmap? {
         val defaults = com.infinifolder.mime.MimeRegistry.iconCandidates(mime)
         val custom = iconName?.takeIf { it != defaults.firstOrNull() }
-        return (listOfNotNull(custom) + bundledExtensionIcons(fileName,mime) + listOfNotNull(iconName) + defaults).distinct()
+        return (bundledExtensionIcons(fileName,mime) + bundledMimeOverrideIcons(mime) +
+            listOfNotNull(custom, iconName) + defaults).distinct()
         .filterNot {it in setOf("application-octet-stream","unknown","text-x-generic","image-x-generic",
             "video-x-generic","audio-x-generic","font-x-generic","package-x-generic")}
         .firstNotNullOfOrNull {resolveLogicalIcon(it,size)}
@@ -635,12 +616,23 @@ class IconThemeManager(private val context: Context) {
     private fun bundledExtensionIcons(fileName:String?,mime:String):List<String> {
         if (getActiveThemeId() != BundledDefaultThemeInfo.PREFERENCE_ID || fileName == null) return emptyList()
         val name = fileName.lowercase(Locale.ROOT)
-        // Match longest first, and only within the resolved MIME identity. An
-        // intentional user mapping to another MIME keeps that MIME's artwork.
+        // Prefer explicit CSV icon assignments first. They describe artwork,
+        // not MIME/type detection, so a known extension always gets its overlay
+        // even when the backend reports only a broad MIME such as octet-stream.
+        // For legacy theme aliases, keep the existing resolved-MIME guard.
         val normalizedMime = com.infinifolder.mime.MimeRegistry.normalize(mime)
         var dot = name.indexOf('.')
         while (dot >= 0) {
             val ext = name.substring(dot + 1)
+            val extensionOverride = BundledDefaultThemeInfo.FILE_ICON_EXTENSION_OVERRIDES[ext]
+            val mimeOverride = BundledDefaultThemeInfo.FILE_ICON_MIME_OVERRIDES[normalizedMime]
+            val extensionHasOverlay = ext in BundledIconStyle.FILE_ICON_EXTENSION_OVERLAYS
+            val mimeHasOverlay = normalizedMime in BundledIconStyle.FILE_ICON_MIME_OVERLAYS
+            // When the filename has only a generic base assignment but the
+            // resolved MIME has a stamped variant, the stamped variant wins.
+            if (mimeHasOverlay && !extensionHasOverlay && mimeOverride != null)
+                return listOf(mimeOverride)
+            if (extensionOverride != null) return listOf(extensionOverride)
             if (BundledDefaultThemeInfo.EXTENSION_MIME_TYPES[ext] == normalizedMime)
                 return listOf("application-x-extension-$ext")
             dot = name.indexOf('.', dot + 1)
@@ -648,20 +640,24 @@ class IconThemeManager(private val context: Context) {
         return emptyList()
     }
 
+    private fun bundledMimeOverrideIcons(mime:String):List<String> {
+        if (getActiveThemeId() != BundledDefaultThemeInfo.PREFERENCE_ID) return emptyList()
+        val normalized = com.infinifolder.mime.MimeRegistry.normalize(mime)
+        return BundledDefaultThemeInfo.FILE_ICON_MIME_OVERRIDES[normalized]?.let(::listOf).orEmpty()
+    }
+
     /** MP1/MP2/MP3 and other shared-MIME families can have extension-specific theme artwork. */
     fun resolveAudioIcon(meta:ResourceMetadata,size:Int,iconName:String):Bitmap? {
         val mime=com.infinifolder.mime.MimeRegistry.effective(meta.name,meta.mimeType)
         val defaults=com.infinifolder.mime.MimeRegistry.iconCandidates(mime)
         val custom=iconName.takeIf {it.isNotBlank() && it!=defaults.first()}
-        // Extension art is only valid when the configured association agrees
-        // with the resolved MIME identity. This keeps a failed magic check from
-        // borrowing the filename's unrelated audio icon.
         val extension=com.infinifolder.preview.AudioIconFormats.extension(meta.name,mime)
         val extensionIcons=extension?.let { ext -> listOf(
             "audio-$ext", "audio-x-$ext", "application-x-extension-$ext",
             "application-x-$ext", "file-$ext"
         ) }.orEmpty()
-        return (listOfNotNull(custom)+extensionIcons+defaults)
+        return (bundledExtensionIcons(meta.name,mime) + bundledMimeOverrideIcons(mime) +
+            extensionIcons + listOfNotNull(custom) + defaults)
             .distinct()
             .filterNot {it in setOf("audio-x-generic","application-octet-stream","unknown")}
             .firstNotNullOfOrNull {resolveLogicalIcon(it,size)}
@@ -672,6 +668,15 @@ class IconThemeManager(private val context: Context) {
         val category = mime.substringBefore('/')
         return resolveLogicalIcon("$category-x-generic", size)
             ?: resolveLogicalIcon("application-octet-stream", size) ?: resolveLogicalIcon("unknown", size)
+    }
+
+    /** Raw CSV artwork for installed-app categories, with the provider emoji as its caller fallback. */
+    fun resolveAppCategoryIcon(category: String, size: Int): Bitmap? {
+        refreshActiveTheme()
+        val key = category.lowercase(Locale.ROOT).filter { it in 'a'..'z' || it in '0'..'9' }
+        if (key.isEmpty()) return null
+        val candidate = BundledDefaultThemeInfo.CATEGORY_ICONS[key] ?: "category-$key"
+        return resolveLogicalIcon(candidate, size)
     }
     fun resolveSchemeIcon(scheme: String, size: Int): Bitmap? {
         val keys = when(scheme.lowercase(Locale.ROOT)) {
@@ -693,7 +698,8 @@ class IconThemeManager(private val context: Context) {
     fun resolveFileIcon(meta: ResourceMetadata, targetSizePx: Int, includeGenericFallback: Boolean = true): Bitmap? {
         refreshActiveTheme()
         val theme = activeTheme ?: return null
-        val candidates = bundledExtensionIcons(meta.name, com.infinifolder.mime.MimeRegistry.effective(meta.name,meta.mimeType)) + buildMimeIconCandidates(meta)
+        val mime = com.infinifolder.mime.MimeRegistry.effective(meta.name,meta.mimeType)
+        val candidates = bundledExtensionIcons(meta.name,mime) + bundledMimeOverrideIcons(mime) + buildMimeIconCandidates(meta)
         for (candidate in candidates) {
             if (!includeGenericFallback && candidate in setOf("application-octet-stream", "unknown")) continue
             val bmp = resolveLogicalIcon(candidate, targetSizePx)
@@ -708,13 +714,34 @@ class IconThemeManager(private val context: Context) {
      */
     fun resolveFolderIcon(folderName: String, targetSizePx: Int): Bitmap? {
         refreshActiveTheme()
-        val theme = activeTheme ?: return null
         val candidates = buildFolderIconCandidates(folderName)
+        val details = "folder=$folderName size=$targetSizePx selected=${getActiveThemeId()} active=${activeTheme?.info?.id} candidates=$candidates"
+        if (activeTheme == null) {
+            traceFolder("folder:$folderName:$targetSizePx", "$details result=no-active-theme")
+            return null
+        }
         for (candidate in candidates) {
             val bmp = resolveLogicalIcon(candidate, targetSizePx)
-            if (bmp != null) return bmp
+            if (bmp != null) {
+                traceFolder("folder:$folderName:$targetSizePx", "$details chosen=$candidate")
+                return bmp
+            }
         }
+        traceFolder("folder:$folderName:$targetSizePx", "$details result=no-renderable-candidate")
         return null
+    }
+
+    private fun traceFolder(key: String, details: String) {
+        val value = "revision=${revision()} $details"
+        val changed = synchronized(folderDiagnostics) { folderDiagnostics.put(key, value) != value }
+        if (changed) com.infinifolder.storage.DiagnosticLog.record("icon-theme.folder", value)
+    }
+
+    /** Memory-only details retained for a debug dump even after the event log rolls over. */
+    fun debugFolderState(): String = buildString {
+        append("iconTheme selected=${getActiveThemeId()} active=${activeTheme?.info?.id} revision=${revision()}")
+        append(" prepared=$defaultPrepared failed=$defaultPreparationFailed root=$defaultThemeRoot")
+        synchronized(folderDiagnostics) { folderDiagnostics.forEach { (key, value) -> append("\n$key $value") } }
     }
 
     /**
@@ -751,12 +778,20 @@ class IconThemeManager(private val context: Context) {
                 listOf("network-server", "folder-remote", "network-workgroup", "folder")
             lower.startsWith("user_home") || lower.startsWith("home") -> listOf("user-home", "folder-home", "folder")
             lower.startsWith("trash") -> listOf("user-trash", "user-trash-full", "folder")
-            else -> listOf("folder")
+            else -> {
+                val key = lower.filter { it in 'a'..'z' || it in '0'..'9' }
+                listOfNotNull(BundledDefaultThemeInfo.CUSTOM_PLACE_ICONS[key], "folder")
+            }
         }
     }
 
     companion object {
         const val DEFAULT_THEME_ID = BundledDefaultThemeInfo.PREFERENCE_ID
+        // Reinstall bundles extracted before ZIP central-directory mode handling.
+        private const val DEFAULT_INSTALL_VERSION = "zip-v2"
+        private val folderDiagnostics = object : LinkedHashMap<String, String>(128, .75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > 128
+        }
         private val defaultInstallLock = Any()
         private val defaultInstalls = ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<Boolean>>()
         private val defaultInstaller = java.util.concurrent.Executors.newSingleThreadExecutor { work ->
@@ -787,6 +822,9 @@ class IconThemeManager(private val context: Context) {
         fun buildFolderIconCandidates(folderName: String): List<String> {
             val list = mutableListOf<String>()
             val lower = folderName.lowercase(Locale.ROOT)
+
+            lower.filter { it in 'a'..'z' || it in '0'..'9' }
+                .let(BundledDefaultThemeInfo.CUSTOM_PLACE_ICONS::get)?.let(list::add)
 
             when (lower) {
                 "download", "downloads" -> {
