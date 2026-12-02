@@ -34,7 +34,7 @@ class IconThemeManager(private val context: Context) {
     @Volatile private var defaultPrepared = false
     @Volatile private var defaultPreparationFailed = false
     private val defaultThemeRoot = File(context.filesDir,
-        "bundled_icon_themes/${BundledDefaultThemeInfo.REVISION}-$DEFAULT_INSTALL_VERSION/${BundledDefaultThemeInfo.ID}")
+        "bundled_icon_themes/${BundledDefaultThemeInfo.CONTENT_REVISION}-$DEFAULT_INSTALL_VERSION/${BundledDefaultThemeInfo.ID}")
 
     private fun defaultThemeInfo() = IconThemeInfo(BundledDefaultThemeInfo.PREFERENCE_ID,
         BundledDefaultThemeInfo.NAME, "Bundled InfiniFolder artwork", defaultThemeRoot,
@@ -87,7 +87,7 @@ class IconThemeManager(private val context: Context) {
                 check(FreeDesktopThemeParser.parse(File(unpacked, "index.theme"), unpacked) != null) {
                     "Invalid bundled icon theme index"
                 }
-                File(unpacked, ".ready").writeText(BundledDefaultThemeInfo.REVISION)
+                File(unpacked, ".ready").writeText(BundledDefaultThemeInfo.CONTENT_REVISION)
                 if (defaultThemeRoot.exists()) check(defaultThemeRoot.deleteRecursively()) { "Cannot replace incomplete bundled icon theme" }
                 check(unpacked.renameTo(defaultThemeRoot)) { "Cannot publish bundled icon theme" }
                 defaultPrepared = true
@@ -576,7 +576,7 @@ class IconThemeManager(private val context: Context) {
     }
 
     fun revision(): String = "${getActiveThemeId()}:${shared.getInt("icon_theme_revision", 0)}:" +
-        if (getActiveThemeId() == BundledDefaultThemeInfo.PREFERENCE_ID) "${BundledDefaultThemeInfo.REVISION}:$DEFAULT_INSTALL_VERSION" else ""
+        if (getActiveThemeId() == BundledDefaultThemeInfo.PREFERENCE_ID) "${BundledDefaultThemeInfo.CONTENT_REVISION}:$DEFAULT_INSTALL_VERSION" else ""
     fun resolveLogicalIcon(name: String, size: Int): Bitmap? {
         refreshActiveTheme(); if(name.isBlank() || name.contains('/') || name.contains('\\')) return null
         val key=revision()

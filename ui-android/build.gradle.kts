@@ -21,6 +21,8 @@ val prepareDefaultIconTheme by tasks.registering(Exec::class) {
     inputs.file(themeBuilder)
     inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/generate_icons.py"))
     inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/icon_style.py"))
+    inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/svg_artwork.py"))
+    inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/artwork_catalog.py"))
     outputs.dir(themeBuildRoot)
     commandLine(providers.gradleProperty("iconThemePython").orElse("python3").get(),
         themeBuilder.asFile.absolutePath, "--no-layout", "--compact-aliases",

@@ -198,14 +198,18 @@ object FileTypeIcons {
         drawBase(canvas, base)
         drawOverlay(canvas, fileOverlay)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BundledIconStyle.labelColor(label) }
-        canvas.drawRoundRect(5f, 96f, 123f, 123f, 8f, 8f, paint)
+        canvas.drawRoundRect(BundledIconStyle.LABEL_LEFT, BundledIconStyle.LABEL_TOP,
+            BundledIconStyle.LABEL_RIGHT, BundledIconStyle.LABEL_BOTTOM, 8f, 8f, paint)
         paint.color = Color.WHITE; paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f
-        canvas.drawRoundRect(5f, 96f, 123f, 123f, 8f, 8f, paint)
+        paint.alpha = BundledIconStyle.LABEL_STROKE_ALPHA
+        canvas.drawRoundRect(BundledIconStyle.LABEL_LEFT, BundledIconStyle.LABEL_TOP,
+            BundledIconStyle.LABEL_RIGHT, BundledIconStyle.LABEL_BOTTOM, 8f, 8f, paint)
+        paint.alpha = 255
         paint.style = Paint.Style.FILL; paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         paint.textSize = 16f
         paint.textSize *= minOf(1f, 108f / paint.measureText(label).coerceAtLeast(1f))
         paint.textAlign = Paint.Align.CENTER
-        canvas.drawText(label, 64f, 115f, paint)
+        canvas.drawText(label, 64f, BundledIconStyle.LABEL_BASELINE, paint)
         cache.put(key, bitmap)
         return bitmap
     }

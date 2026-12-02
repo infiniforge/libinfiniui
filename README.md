@@ -26,7 +26,17 @@ each SVG once and links its logical names in the ZIP; the shared extractor
 resolves links or copies the source when needed. The packager exposes
 theme-source, base-source, appearance and palette hooks; only the existing
 default style is registered. Apps do not bundle independent copies of the
-theme source.
+theme source. The shared SVG compositor fits tightly cropped bases to square
+surfaces with aspect-ratio spacing. Folder fronts and binary monitor bodies
+are centered by balancing the tab/stand with transparent space on the opposite
+side. Folder marks occupy 60%, file marks 75%, including their white outline, with 85% artwork alpha and 50% outline alpha. Category counterparts are
+full-size images with the same white outline and no backing/label. Generated
+base, overlay and category outputs share this pipeline; see the theme's
+`icon/PIPELINE.md`. Bottom label coordinates are generated for the runtime
+fallback renderer as well as the static SVGs. One CSV catalog and one shared
+reader now cover both ordinary artwork and the former folder-overlay sources;
+first-available CSV priority selects aliases. Drafts stay excluded, and the
+corporate versus alternate source rule is preserved.
 
 ## Standalone build
 
