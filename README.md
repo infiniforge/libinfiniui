@@ -6,7 +6,8 @@ InfiniSuite. This is the single owner of the former `viewer-common` module.
 Application screens and decoder implementations live in their respective apps
 and libraries. Existing package names are preserved for compatibility.
 
-`ViewerStorage` defaults to libinfinicore's Android local/SAF adapter. Advanced
+`ViewerStorage` obtains its default storage adapter from libinfiniselect's optional
+`select-storage` module, which composes libinfinicore internally. Advanced
 hosts may set its `factory` before first use and optionally supply a native
 streaming source callback. Infinifolder installs its storage graph; consumer
 applications do not construct or include that graph. `MediaSourceAdapter`
@@ -102,3 +103,12 @@ inconclusive probe as a failed parse.
 Explicit Canvas thumbnail MIME aliases, including application/postscript and application/x-krita, are recognized as image presentations. Browser hosts can therefore keep their thumbnails ahead of stale generic/binary icon settings after content identity validation.
 
 ImageNavigationOrder records a browser's already sorted/filtered image rows in an app-private cache snapshot. Only an opaque token is passed to the local image Activity, including Open with's internal-image route. The viewer reads that exact order for next/previous/slideshow; it does not relist or resort a valid snapshot. Snapshots are capped at 8 MiB/100,000 rows and 32 files, preserve opaque URIs and survive Activity recreation. Missing/corrupt snapshots fall back to a stable name-sorted folder list. The snapshot grants no additional URI permissions and is not a cross-application queue protocol.
+
+## Storage gateway
+
+Open/save/folder pickers and Android document grants are delegated to
+libinfiniselect. The optional `select-storage` module supplies guarded in-place
+replacement and the default granted-document provider; Folder can still inject
+its advanced provider through `ViewerStorage.factory`. Existing UI recovery
+files keep their original app-owned locations. A pre-build boundary check
+rejects direct SAF picker or grant calls in shared viewer source.

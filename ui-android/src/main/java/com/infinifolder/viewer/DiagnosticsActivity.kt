@@ -3,7 +3,7 @@ package com.infinifolder.viewer
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
-import android.provider.DocumentsContract
+import io.github.gretchycat.infiniselect.DocumentAccess
 import android.widget.*
 import com.infinifolder.storage.DiagnosticLog
 import java.time.LocalDateTime
@@ -23,9 +23,7 @@ class DiagnosticsActivity : ViewerActivity(), DebugDumpObserver {
         layout.addView(Button(this).apply {
             text = "Choose or change debug dump folder"
             setOnClickListener {
-                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                }, 903)
+                startActivityForResult(io.github.gretchycat.infiniselect.StorageAccess.directoryIntent(this@DiagnosticsActivity, writable = true), 903)
             }
         })
         layout.addView(Button(this).apply { text = "Offload debug information"; setOnClickListener { DebugTools.offload(this@DiagnosticsActivity) } })
@@ -69,12 +67,12 @@ class DiagnosticsActivity : ViewerActivity(), DebugDumpObserver {
                 if (data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION == 0) {
                     error("The selected folder does not support persistent access")
                 }
-                contentResolver.takePersistableUriPermission(tree, flags)
-                val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                io.github.gretchycat.infiniselect.StorageAccess.retain(this, tree, flags)
+                val parent = DocumentAccess.directoryDocument(tree)
                 val provider = com.infinifolder.storage.ViewerStorage.get(this).provider
                 val directory = provider.refForUri(parent) ?: error("Folder is not supported")
                 val name = "infinifolder-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")) + ".log"
-                val file = DocumentsContract.createDocument(contentResolver, parent, "text/plain", name) ?: error("Could not create log file")
+                val file = DocumentAccess.createDocument(this, parent, "text/plain", name) ?: error("Could not create log file")
                 DiagnosticLog.setDestination(this, file)
                 DiagnosticLog.writeNow(this).getOrThrow()
                 com.infinifolder.storage.DebugDumpDestination.set(this, directory)

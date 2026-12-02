@@ -737,11 +737,8 @@ class ImageViewerActivity : ViewerActivity() {
     }
 
     private fun promptSaveAs() {
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/png"
-            putExtra(Intent.EXTRA_TITLE, currentName.substringBeforeLast('.') + "_edited.png")
-        }
+        val intent = io.github.gretchycat.infiniselect.StorageAccess.createDocumentIntent(this,
+            "image-viewer", "Save image copy", currentName.substringBeforeLast('.') + "_edited.png", "image/png")
         startActivityForResult(intent, 901)
     }
 
