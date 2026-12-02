@@ -14,8 +14,8 @@
       "commit": "60dd088497e8ea518b8b966b37dbada011db6d12"
     },
     "libinfiniselect": {
-      "url": "https://github.com/gretchycat/libinfiniselect.git",
-      "commit": "74bdacf5d88fcdcaa97eb50343b0b47b31c398ed"
+      "url": "https://github.com/infiniforge/libinfiniselect.git",
+      "commit": "a6c8c72919a73c3cb5c13f6f70dae793a022a484"
     },
     "libinfinistream": {
       "url": "https://github.com/gretchycat/libinfinistream.git",

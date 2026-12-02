@@ -265,8 +265,8 @@ class SyntaxTextController(private val activity: Activity, private val edit: Edi
     fun showSettings() = SyntaxAppearanceDialog(activity, theme, languageChoice,
         onTheme = { next -> theme = next; preferences.edit().putString("theme", TextThemeJson.format(next)).apply(); requested = null; applyDefaults(); schedule() },
         onLanguage = { next -> languageChoice = next; preferences.edit().putString("language:$fileName", next).apply(); requested = null; schedule() },
-        onImport = { activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "*/*"; addCategory(Intent.CATEGORY_OPENABLE) }, IMPORT) },
-        onExport = { activity.startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply { type = "application/json"; putExtra(Intent.EXTRA_TITLE, "infinistream-text-theme.json"); addCategory(Intent.CATEGORY_OPENABLE) }, EXPORT) }).show()
+        onImport = { activity.startActivityForResult(io.github.gretchycat.infiniselect.StorageAccess.openIntent(activity, "syntax-theme", "Import syntax theme", "*/*"), IMPORT) },
+        onExport = { activity.startActivityForResult(io.github.gretchycat.infiniselect.StorageAccess.createDocumentIntent(activity, "syntax-theme", "Export syntax theme", "infinistream-text-theme.json", "application/json"), EXPORT) }).show()
     fun addToolbarButton(toolbar: LinearLayout) {
         toolbar.addView(TextView(activity).apply {
             text = "Aa"; textSize = 16f; setTextColor(android.graphics.Color.WHITE); contentDescription = "Text appearance and syntax highlighting"
