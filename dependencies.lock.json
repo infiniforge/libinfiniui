@@ -23,7 +23,7 @@
     },
     "libinfinibug": {
       "url": "https://github.com/infiniforge/libinfinibug.git",
-      "commit": "decb1a79497b08cb5352fffef01a86ff46369d1a"
+      "commit": "e4a65280193c4bac0d96d083a34c9eb98e9fdf61"
     }
   }
 }
