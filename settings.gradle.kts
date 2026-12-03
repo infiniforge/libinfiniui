@@ -28,3 +28,5 @@ includeBuild(dependencyRoot.resolve("libinfiniselect"))
 includeBuild(dependencyRoot.resolve("libinfinicanvas"))
 includeBuild(dependencyRoot.resolve("libinfiniscribe"))
 include(":ui-android", ":ui-image")
+
+includeBuild(dependencyRoot.resolve("libinfinibug"))

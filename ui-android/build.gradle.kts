@@ -45,6 +45,7 @@ android {
 }
 tasks.named("preBuild").configure { dependsOn(prepareDefaultIconTheme) }
 dependencies {
+    api("org.infiniforge.libinfinibug:bug-android:0.1.0")
     api("io.github.gretchycat.libinfinicanvas:canvas-android:0.1.0")
     api("io.github.gretchycat.libinfiniscribe:scribe-core:0.1.0")
     api("androidx.core:core:1.15.0")
