@@ -91,3 +91,13 @@ replacement and the default granted-document provider; Folder can still inject
 its advanced provider through `ViewerStorage.factory`. Existing UI recovery
 files keep their original app-owned locations. A pre-build boundary check
 rejects direct SAF picker or grant calls in shared viewer source.
+
+## Shared debug actions
+
+Interactive debug captures and directory offload now delegate to the pinned
+[libinfinibug](https://github.com/infiniforge/libinfinibug). DebugTools remains a
+compatibility facade for toolbar/menu callers and supplies DiagnosticLog evidence.
+Tap opens report preparation; with no destination, it opens InfiniSelect's directory
+picker directly. Long-press the supplied button to choose/change the directory.
+No GitHub account or authorization is required. Startup recovery, private stall
+traces and existing configured log-only crash exports are preserved.

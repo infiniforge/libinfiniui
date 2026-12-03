@@ -20,6 +20,10 @@
     "libinfinistream": {
       "url": "https://github.com/gretchycat/libinfinistream.git",
       "commit": "0dcb1b17b0450d900d0581f2fd2c13bf0dd32e4d"
+    },
+    "libinfinibug": {
+      "url": "https://github.com/infiniforge/libinfinibug.git",
+      "commit": "decb1a79497b08cb5352fffef01a86ff46369d1a"
     }
   }
 }
