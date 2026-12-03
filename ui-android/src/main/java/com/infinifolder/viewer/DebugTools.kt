@@ -28,7 +28,8 @@ import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** Implemented by screens whose listings should update after a dump, including partial exports. */
-interface DebugDumpObserver {
+interface DebugDumpObserver : org.infiniforge.bug.DebugExportObserver {
+    override fun onDebugExportFinished() { onDebugDumpFinished() }
     fun onDebugDumpFinished()
     fun debugDumpState(): String? = null
     fun debugCaptureWindow(): android.view.Window? = null
@@ -86,6 +87,7 @@ object DebugTools : Application.ActivityLifecycleCallbacks {
             }
             DiagnosticLog.providerResolver = { com.infinifolder.storage.ViewerStorage.get(it).provider }
             DiagnosticLog.init(application)
+            org.infiniforge.bug.InfiniBug.register("Application diagnostic log") { context -> DiagnosticLog.snapshot(context) }
             UiResponsivenessMonitor.install()
             if (application.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                 UiResponsivenessMonitor.onStall = { activity, evidence ->
@@ -180,178 +182,16 @@ object DebugTools : Application.ActivityLifecycleCallbacks {
     fun attachToolbarButton(activity: Activity, toolbar: LinearLayout) {
         if (activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
         val density = activity.resources.displayMetrics.density
-        val button = ImageButton(activity).apply {
-            setImageResource(com.infinifolder.viewer.common.R.drawable.ic_debug_bug)
-            imageTintList = android.content.res.ColorStateList.valueOf(
-                com.infinifolder.theme.ThemeManager.activeTheme.textPrimary)
-            contentDescription = "Offload debug information; long-press to change the dump folder"
-            tooltipText = contentDescription
-            val backgroundAttr = android.util.TypedValue()
-            activity.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, backgroundAttr, true)
-            setBackgroundResource(backgroundAttr.resourceId)
-            val padding = (8 * density).toInt()
-            setPadding(padding, padding, padding, padding)
+        val button = org.infiniforge.bug.InfiniBug.button(activity).apply {
             setOnClickListener { offload(activity) }
-            setOnLongClickListener {
-                activity.startActivity(Intent(activity, DiagnosticsActivity::class.java))
-                true
-            }
         }
         toolbar.addView(button, LinearLayout.LayoutParams((36 * density).toInt(), (44 * density).toInt()))
         buttons[activity] = button
     }
     fun offload(activity: Activity) {
-        val parent = DebugDumpDestination.get(activity)
-        if (parent == null) {
-            Toast.makeText(activity, "Choose the debug dump folder first", Toast.LENGTH_LONG).show()
-            activity.startActivity(Intent(activity, DiagnosticsActivity::class.java))
-            return
-        }
-        if (!busy.compareAndSet(false, true)) return
-        val button = buttons[activity]
-        button?.visibility = View.INVISIBLE
         val observer = activity as? DebugDumpObserver
-        observer?.debugDumpState()?.let { DiagnosticLog.record("debug.ui.state", it) }
-        val captureWindow = observer?.debugCaptureWindow() ?: activity.window
-        val view = captureWindow.decorView
-        view.post {
-            val bitmap = runCatching { Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888) }.getOrNull()
-            fun write(capture: Bitmap?, method: String) {
-                button?.visibility = View.VISIBLE
-                Thread {
-                    val result = runCatching {
-                        val provider = ViewerStorage.get(activity).provider
-                        val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss-SSS").withZone(java.time.ZoneOffset.UTC).format(Instant.now())
-                        val prefix = "infinifolder-debug-$stamp"
-                        DiagnosticLog.record("debug.dump", "activity=${activity.javaClass.simpleName} capture=$method")
-                        val artifacts = mutableListOf<DebugArtifact>()
-                        if (capture != null) {
-                            val bytes = ByteArrayOutputStream()
-                            check(capture.compress(Bitmap.CompressFormat.PNG, 100, bytes))
-                            artifacts += DebugArtifact("$prefix.png", "image/png", bytes.toByteArray())
-                        }
-                        val info = JSONObject().put("time", Instant.now().toString()).put("package", activity.packageName)
-                            .put("activity", activity.javaClass.name).put("sdk", android.os.Build.VERSION.SDK_INT)
-                            .put("device", "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
-                            .put("version", activity.packageManager.getPackageInfo(activity.packageName, 0).versionName)
-                            .put("appUpdatedAt", Instant.ofEpochMilli(activity.packageManager.getPackageInfo(activity.packageName, 0).lastUpdateTime).toString())
-                            .put("capture", method).put("width", capture?.width ?: 0).put("height", capture?.height ?: 0)
-                        val destinationFs = (provider.fileSystemInfo(parent) as? ProviderResult.Success)?.value
-                        info.put("dumpDestinationFilesystem", JSONObject()
-                            .put("type", destinationFs?.displayName ?: "Unknown")
-                            .put("maxFileSizeBytes", destinationFs?.maxFileSizeBytes ?: JSONObject.NULL)
-                            .put("availableBytes", destinationFs?.availableBytes ?: JSONObject.NULL)
-                            .put("readOnly", destinationFs?.readOnly ?: JSONObject.NULL)
-                            .put("filenameRules", destinationFs?.nameDescription ?: "Not reported")
-                            .put("evidence", destinationFs?.evidence ?: "Not reported by provider"))
-                        artifacts += DebugArtifact("$prefix.json", "application/json", info.toString(2).toByteArray())
-                        artifacts += DebugArtifact("$prefix.log", "text/plain", DiagnosticLog.snapshot(activity).toByteArray())
-                        when (val exported = DebugDumpWriter.write(provider, parent, artifacts)) {
-                            is ProviderResult.Success -> Unit
-                            is ProviderResult.Failure -> error(exported.message)
-                            is ProviderResult.Unsupported -> error("Debug dump destination is unsupported")
-                        }
-                    }
-                    capture?.recycle()
-                    busy.set(false)
-                    result.onFailure { DiagnosticLog.record("debug.dump.failed", error = it) }
-                    activity.runOnUiThread {
-                        dumpGeneration++
-                        if (!activity.isFinishing && !activity.isDestroyed) {
-                            (activity as? DebugDumpObserver)?.onDebugDumpFinished()
-                        }
-                        Toast.makeText(activity, if (result.isSuccess) "Debug information saved to the debug dump folder" else
-                            "Debug dump failed: ${result.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
-                    }
-                }.start()
-            }
-            if (bitmap == null) { write(null, "unavailable"); return@post }
-            runCatching {
-                PixelCopy.request(captureWindow, bitmap, { status ->
-                    if (status == PixelCopy.SUCCESS) {
-                        captureSurfaceViews(view, bitmap) { captured, failed ->
-                            val method = if (captured + failed == 0) "PixelCopy window (no visible SurfaceViews)"
-                                else "PixelCopy window + SurfaceView ($captured captured, $failed unavailable)"
-                            write(bitmap, method)
-                        }
-                    } else {
-                        val drawn = runCatching { view.draw(Canvas(bitmap)); bitmap }.getOrNull()
-                        if (drawn == null) bitmap.recycle()
-                        if (drawn == null) write(null, "View.draw failed (PixelCopy result $status)")
-                        else captureSurfaceViews(view, drawn) { captured, failed ->
-                            write(drawn, "View.draw + SurfaceView ($captured captured, $failed unavailable; PixelCopy result $status)")
-                        }
-                    }
-                }, Handler(Looper.getMainLooper()))
-            }.onFailure {
-                val drawn = runCatching { view.draw(Canvas(bitmap)); bitmap }.getOrNull()
-                if (drawn == null) bitmap.recycle()
-                if (drawn == null) write(null, "View.draw fallback failed")
-                else captureSurfaceViews(view, drawn) { captured, failed ->
-                    write(drawn, "View.draw + SurfaceView ($captured captured, $failed unavailable; window PixelCopy threw)")
-                }
-            }
-        }
-    }
-
-    /** PixelCopy(Window) can omit separately composed SurfaceView buffers such as GLSurfaceView.
-     * Copy each visible surface explicitly and overlay it at its window-relative position. */
-    private fun captureSurfaceViews(root: View, destination: Bitmap, complete: (Int, Int) -> Unit) {
-        val surfaces = mutableListOf<SurfaceView>()
-        fun collect(view: View) {
-            if (view.visibility != View.VISIBLE || view.alpha <= 0f || !view.isShown) return
-            if (view is SurfaceView) {
-                if (view.width > 0 && view.height > 0 && view.holder.surface.isValid) surfaces += view
-                return
-            }
-            if (view is ViewGroup) for (index in 0 until view.childCount) collect(view.getChildAt(index))
-        }
-        collect(root)
-        if (surfaces.isEmpty()) { complete(0, 0); return }
-
-        val rootLocation = IntArray(2)
-        root.getLocationInWindow(rootLocation)
-        var captured = 0
-        var failed = 0
-        var index = 0
-        val handler = Handler(Looper.getMainLooper())
-        fun next() {
-            if (index >= surfaces.size) { complete(captured, failed); return }
-            val surface = surfaces[index++]
-            val layer = runCatching {
-                Bitmap.createBitmap(surface.width, surface.height, Bitmap.Config.ARGB_8888)
-            }.getOrNull()
-            if (layer == null) { failed++; next(); return }
-            runCatching {
-                PixelCopy.request(surface, layer, { status ->
-                    if (status == PixelCopy.SUCCESS) {
-                        val location = IntArray(2)
-                        surface.getLocationInWindow(location)
-                        val left = location[0] - rootLocation[0]
-                        val top = location[1] - rootLocation[1]
-                        val target = android.graphics.Rect(left, top, left + layer.width, top + layer.height)
-                        val visible = android.graphics.Rect(0, 0, destination.width, destination.height)
-                        if (visible.intersect(target)) {
-                            val source = android.graphics.Rect(
-                                visible.left - target.left,
-                                visible.top - target.top,
-                                visible.right - target.left,
-                                visible.bottom - target.top,
-                            )
-                            Canvas(destination).drawBitmap(layer, source, visible, null)
-                            captured++
-                        } else failed++
-                    } else failed++
-                    layer.recycle()
-                    next()
-                }, handler)
-            }.onFailure {
-                failed++
-                layer.recycle()
-                next()
-            }
-        }
-        next()
+        org.infiniforge.bug.InfiniBug.report(activity,
+            observer?.debugCaptureWindow() ?: activity.window, observer?.debugDumpState().orEmpty())
     }
     override fun onActivityDestroyed(activity: Activity) { buttons.remove(activity); UiResponsivenessMonitor.stopped(activity) }
     override fun onActivityCreated(activity: Activity, state: Bundle?) {}
