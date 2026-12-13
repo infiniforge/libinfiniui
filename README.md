@@ -14,14 +14,7 @@ applications do not construct or include that graph. `MediaSourceAdapter`
 consumes Android content references from libinfiniselect and third-party sources.
 It never treats a foreign provider's opaque document ID as a local filename.
 
-## Diagnostics dump folder
-
-The debug-bug button in an app toolbar offloads the current diagnostic log when
-tapped. Long-press it to open Diagnostics, where **Choose or change debug dump
-folder** sets a writable, persistent Android document-tree destination for that
-app. The picker writes a small test log before saving the destination. Folder
-access is app-specific; if the document provider cannot grant persistent write
-access, Diagnostics reports the error and does not save that destination.
+## Icon theme
 
 The canonical icon-theme source is
 [infiniforge/infini-icon-theme](https://github.com/infiniforge/infini-icon-theme),
@@ -131,4 +124,5 @@ Tap opens report preparation; with no destination, it opens InfiniSelect's direc
 picker directly. Long-press the supplied button to choose/change the directory.
 No GitHub account or authorization is required. Startup recovery, private stall
 traces and existing configured log-only crash exports are preserved.
+
 [Documentation index](docs/README.md) · [Development guidance](AGENTS.md) · [License](LICENSE.md).
