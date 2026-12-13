@@ -11,6 +11,17 @@ val customIconBases = layout.projectDirectory.dir("../themes/icon-theme/icon/bas
 val fileIconOverrides = layout.projectDirectory.file("../themes/icon-theme/icon/file-icon-overrides.csv")
 val themeBuilder = layout.projectDirectory.file("../themes/icon-theme/icon/scripts/build_icon_theme.py")
 val themeBuildRoot = layout.buildDirectory.dir("generated/default-icon-theme")
+val themePython = providers.gradleProperty("iconThemePython").orElse("python3")
+val themeSvgoVersion = providers.exec {
+    commandLine(themePython.get(), "-c",
+        """
+        import shutil
+        import subprocess
+
+        svgo = shutil.which("svgo")
+        print(subprocess.check_output([svgo, "--version"], text=True).strip() if svgo else "unavailable")
+        """.trimIndent())
+}.standardOutput.asText.map { it.trim() }
 val prepareDefaultIconTheme by tasks.registering(Exec::class) {
     description = "Package the default icon theme directly from its submodule"
     inputs.dir(themeSource.dir("svg"))
@@ -23,8 +34,11 @@ val prepareDefaultIconTheme by tasks.registering(Exec::class) {
     inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/icon_style.py"))
     inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/svg_artwork.py"))
     inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/artwork_catalog.py"))
+    inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/optimize_icons.py"))
+    inputs.file(layout.projectDirectory.file("../themes/icon-theme/icon/scripts/svgo.config.cjs"))
+    inputs.property("svgoVersion", themeSvgoVersion)
     outputs.dir(themeBuildRoot)
-    commandLine(providers.gradleProperty("iconThemePython").orElse("python3").get(),
+    commandLine(themePython.get(),
         themeBuilder.asFile.absolutePath, "--no-layout", "--compact-aliases",
         "--assets-dir", themeBuildRoot.get().dir("assets").asFile.absolutePath,
         "--kotlin-dir", themeBuildRoot.get().dir("kotlin").asFile.absolutePath,

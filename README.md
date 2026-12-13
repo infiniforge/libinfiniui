@@ -50,7 +50,7 @@ python3 scripts/fetch-dependencies.py
 ```
 
 The dependency lock pins libinfinicore, libinfinistream, libinfiniselect,
-libinfinicanvas and libinfiniscribe. The original UI source is preserved in
+libinfinicanvas, libinfiniscribe and libinfinibug. The original UI source is preserved in
 Infinifolder's history. Tests move with their implementation. Original-code
 licensing remains as documented in LICENSE.md; icon/font and dependency notices
 must be preserved when distributing applications.
@@ -122,3 +122,5 @@ Tap opens report preparation; with no destination, it opens InfiniSelect's direc
 picker directly. Long-press the supplied button to choose/change the directory.
 No GitHub account or authorization is required. Startup recovery, private stall
 traces and existing configured log-only crash exports are preserved.
+
+[Documentation index](docs/README.md) · [Development guidance](AGENTS.md) · [License](LICENSE.md).
