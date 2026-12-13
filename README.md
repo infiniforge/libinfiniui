@@ -131,5 +131,4 @@ Tap opens report preparation; with no destination, it opens InfiniSelect's direc
 picker directly. Long-press the supplied button to choose/change the directory.
 No GitHub account or authorization is required. Startup recovery, private stall
 traces and existing configured log-only crash exports are preserved.
-
 [Documentation index](docs/README.md) · [Development guidance](AGENTS.md) · [License](LICENSE.md).
