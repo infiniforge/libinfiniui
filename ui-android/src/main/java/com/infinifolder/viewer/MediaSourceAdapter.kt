@@ -1,5 +1,7 @@
 package com.infinifolder.viewer
 
+import io.github.gretchycat.infiniselect.save
+
 import android.content.Context
 import android.net.Uri
 import io.github.gretchycat.infinistream.*
@@ -303,11 +305,10 @@ object MediaSourceAdapter {
         return capabilities.mayAttempt(com.infinifolder.model.ResourceCapability.WRITE)
     }
 
-    fun saveContent(context: Context, uri: Uri, data: ByteArray, expectedRevision: com.infinifolder.storage.ContentRevision? = null): ProviderResult<Unit> {
-        val provider = com.infinifolder.storage.ViewerStorage.get(context).provider
-        val ref = provider.refForUri(uri) ?: return ProviderResult.Failure("No provider owns $uri")
-        return com.infinifolder.storage.ContentReplacement.replace(provider, ref, data, File(context.filesDir, "save_recovery"), expectedRevision)
-    }
+    fun saveContent(context: Context, uri: Uri, data: ByteArray, expectedRevision: com.infinifolder.storage.ContentRevision? = null): ProviderResult<Unit> =
+        io.github.gretchycat.infiniselect.InfiniSelect.save(context, uri, data, expectedRevision,
+            com.infinifolder.storage.ViewerStorage.get(context).provider, File(context.filesDir, "save_recovery"))
+
 
     fun listFolder(context: Context, folderUri: Uri): List<ResourceEntry> {
         val provider = com.infinifolder.storage.ViewerStorage.get(context).provider

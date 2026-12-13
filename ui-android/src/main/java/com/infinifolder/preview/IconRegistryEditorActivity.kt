@@ -259,7 +259,7 @@ class IconRegistryEditorActivity : Activity() {
         }}
         dialog.show();refreshPreview()
     }
-    private fun pickImage() {startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {type="image/*";addCategory(Intent.CATEGORY_OPENABLE)},71)}
+    private fun pickImage() {startActivityForResult(io.github.gretchycat.infiniselect.StorageAccess.openIntent(this, "icon-registry", "Choose icon", "image/*"),71)}
     override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
         super.onActivityResult(requestCode,resultCode,data)
         if(requestCode!=71 || resultCode!=RESULT_OK)return

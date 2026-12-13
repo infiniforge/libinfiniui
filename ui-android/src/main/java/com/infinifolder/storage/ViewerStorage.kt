@@ -8,7 +8,7 @@ import io.github.gretchycat.infinistream.ByteSource
 /** The host may install its own provider. Consumer apps default to granted Android URIs. */
 class ViewerStorage private constructor(context: Context) {
     val provider: StorageProvider = factory?.invoke(context.applicationContext)
-        ?: AndroidStorageProvider(context.applicationContext)
+        ?: io.github.gretchycat.infiniselect.DocumentSaves.provider(context.applicationContext)
     interface ReadConsistency {
         fun <T> withFreshReads(work: () -> T): T
         fun invalidateReadCaches()

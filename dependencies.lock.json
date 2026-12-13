@@ -15,11 +15,15 @@
     },
     "libinfiniselect": {
       "url": "https://github.com/infiniforge/libinfiniselect.git",
-      "commit": "74bdacf5d88fcdcaa97eb50343b0b47b31c398ed"
+      "commit": "76503e02221f137527a3c061d11f65afdc76dcf3"
     },
     "libinfinistream": {
       "url": "https://github.com/infiniforge/libinfinistream.git",
       "commit": "0dcb1b17b0450d900d0581f2fd2c13bf0dd32e4d"
+    },
+    "libinfinibug": {
+      "url": "https://github.com/infiniforge/libinfinibug.git",
+      "commit": "fddca6b5cb31ed4456d05efecfa5643724f8b770"
     }
   }
 }

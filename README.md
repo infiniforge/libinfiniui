@@ -6,7 +6,8 @@ InfiniSuite. This is the single owner of the former `viewer-common` module.
 Application screens and decoder implementations live in their respective apps
 and libraries. Existing package names are preserved for compatibility.
 
-`ViewerStorage` defaults to libinfinicore's Android local/SAF adapter. Advanced
+`ViewerStorage` obtains its default storage adapter from libinfiniselect's optional
+`select-storage` module, which composes libinfinicore internally. Advanced
 hosts may set its `factory` before first use and optionally supply a native
 streaming source callback. Infinifolder installs its storage graph; consumer
 applications do not construct or include that graph. `MediaSourceAdapter`
@@ -22,9 +23,30 @@ app. The picker writes a small test log before saving the destination. Folder
 access is app-specific; if the document provider cannot grant persistent write
 access, Diagnostics reports the error and does not save that destination.
 
-The icon theme is pinned under `themes/icon-theme`. Its builder packages artwork
-once in this library's assets and generates its Kotlin registry. Apps do not
-bundle independent copies of the same theme source.
+The canonical icon-theme source is
+[infiniforge/infini-icon-theme](https://github.com/infiniforge/infini-icon-theme),
+pinned under `themes/icon-theme`. Its builder packages artwork once in this
+library's assets and generates its Kotlin registry. Place/category assets and
+their alias CSV live in the theme repository's `icon/place-category-artwork/` source directory; the
+build derives folder overlays, category artwork, and matching emulator file
+icons there. The themes/icon-theme/icon/file-icon-overrides.csv table maps file
+extensions or MIME types to shared pictogram bases and optional system artwork;
+the cdrom.svg base covers generic optical-disc files. The APK theme stores
+each SVG once and links its logical names in the ZIP; the shared extractor
+resolves links or copies the source when needed. The packager exposes
+theme-source, base-source, appearance and palette hooks; only the existing
+default style is registered. Apps do not bundle independent copies of the
+theme source. The shared SVG compositor fits tightly cropped bases to square
+surfaces with aspect-ratio spacing. Folder fronts and binary monitor bodies
+are centered by balancing the tab/stand with transparent space on the opposite
+side. Folder marks occupy 60%, file marks 75%, including their white outline, with 85% artwork alpha and 50% outline alpha. Category counterparts are
+full-size images with the same white outline and no backing/label. Generated
+base, overlay and category outputs share this pipeline; see the theme's
+`icon/PIPELINE.md`. Bottom label coordinates are generated for the runtime
+fallback renderer as well as the static SVGs. One CSV catalog and one shared
+reader now cover both ordinary artwork and the former folder-overlay sources;
+first-available CSV priority selects aliases. Drafts stay excluded, and the
+corporate versus alternate source rule is preserved.
 
 ## Standalone build
 
@@ -37,7 +59,7 @@ python3 scripts/fetch-dependencies.py
 ```
 
 The dependency lock pins libinfinicore, libinfinistream, libinfiniselect,
-libinfinicanvas and libinfiniscribe. The original UI source is preserved in
+libinfinicanvas, libinfiniscribe and libinfinibug. The original UI source is preserved in
 Infinifolder's history. Tests move with their implementation. Original-code
 licensing remains as documented in LICENSE.md; icon/font and dependency notices
 must be preserved when distributing applications.
@@ -90,3 +112,24 @@ inconclusive probe as a failed parse.
 Explicit Canvas thumbnail MIME aliases, including application/postscript and application/x-krita, are recognized as image presentations. Browser hosts can therefore keep their thumbnails ahead of stale generic/binary icon settings after content identity validation.
 
 ImageNavigationOrder records a browser's already sorted/filtered image rows in an app-private cache snapshot. Only an opaque token is passed to the local image Activity, including Open with's internal-image route. The viewer reads that exact order for next/previous/slideshow; it does not relist or resort a valid snapshot. Snapshots are capped at 8 MiB/100,000 rows and 32 files, preserve opaque URIs and survive Activity recreation. Missing/corrupt snapshots fall back to a stable name-sorted folder list. The snapshot grants no additional URI permissions and is not a cross-application queue protocol.
+
+## Storage gateway
+
+Open/save/folder pickers and Android document grants are delegated to
+libinfiniselect. The optional `select-storage` module supplies guarded in-place
+replacement and the default granted-document provider; Folder can still inject
+its advanced provider through `ViewerStorage.factory`. Existing UI recovery
+files keep their original app-owned locations. A pre-build boundary check
+rejects direct SAF picker or grant calls in shared viewer source.
+
+## Shared debug actions
+
+Interactive debug captures and directory offload now delegate to the pinned
+[libinfinibug](https://github.com/infiniforge/libinfinibug). DebugTools remains a
+compatibility facade for toolbar/menu callers and supplies DiagnosticLog evidence.
+Tap opens report preparation; with no destination, it opens InfiniSelect's directory
+picker directly. Long-press the supplied button to choose/change the directory.
+No GitHub account or authorization is required. Startup recovery, private stall
+traces and existing configured log-only crash exports are preserved.
+
+[Documentation index](docs/README.md) · [Development guidance](AGENTS.md) · [License](LICENSE.md).

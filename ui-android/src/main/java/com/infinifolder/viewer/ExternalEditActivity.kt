@@ -470,8 +470,7 @@ class ExternalEditActivity : ViewerActivity(), ThemeChangeListener {
     }
     private fun copyToFolder() {
         pendingCopyName = session?.name
-        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION), 702)
+        startActivityForResult(io.github.gretchycat.infiniselect.StorageAccess.directoryIntent(this, writable = true), 702)
     }
     private fun confirmCopy(target: Uri, name: String, destinationDescription: String = "the selected folder") {
         val dialog = CacheDialogs.builder(this).setTitle("Save edited copy?")

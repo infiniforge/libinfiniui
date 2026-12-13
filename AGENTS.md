@@ -9,6 +9,9 @@ Owns common UI and viewer dispatch, shared image viewer composition, theme/icon 
 - Do not depend on sibling application source, private files, build outputs, or machine-specific workspace paths.
 - Record actual supported behavior and keep planned or incomplete work clearly labeled.
 
+- Use supported public APIs and owner-side build configuration for vendor integrations. Preserve vendor source and notices.
+- Suite file selection, URI grants, and save destinations use libinfiniselect.
+
 ## Ecosystem workflow for agents
 
 1. Read `docs/ECOSYSTEM.md` first to understand the component map and ownership boundaries.

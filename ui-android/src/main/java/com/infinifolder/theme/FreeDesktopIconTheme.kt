@@ -136,14 +136,6 @@ class FreeDesktopIconTheme(
         return bitmap
     }
 
-    fun clearCache() {
-        synchronized(bitmapCache) {
-            bitmapCache.evictAll()
-        }
-        pathCache.clear()
-        missingPaths.clear()
-    }
-
     companion object {
         fun renderSvg(file: File, targetPx: Int): Bitmap? = try {
             file.inputStream().buffered().use { stream ->
@@ -171,7 +163,9 @@ class FreeDesktopIconTheme(
                 svg.renderToCanvas(canvas, options)
                 bitmap
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            com.infinifolder.storage.DiagnosticLog.record("icon-theme.svg.render-failed",
+                "file=$file size=$targetPx bytes=${file.length()}", error)
             null
         }
 

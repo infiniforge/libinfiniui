@@ -45,10 +45,7 @@ class SaveRecoveryActivity : ViewerActivity() {
                 when (choice) {
                     0 -> {
                         selectedSession = record.directory.name
-                        startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
-                            putExtra(Intent.EXTRA_TITLE, "recovered_${record.directory.name}.bin")
-                        }, 902)
+                        startActivityForResult(io.github.gretchycat.infiniselect.StorageAccess.createDocumentIntent(this, "save-recovery", "Save recovery copy", "recovered_${record.directory.name}.bin", "application/octet-stream"), 902)
                     }
                     1 -> prepareRestore(record)
                     2 -> AlertDialog.Builder(this).setMessage("Discard this recovery copy? The source file will be kept.")

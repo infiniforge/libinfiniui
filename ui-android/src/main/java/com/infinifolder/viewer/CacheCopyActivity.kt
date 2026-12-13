@@ -24,8 +24,7 @@ class CacheCopyActivity : Activity() {
             finish()
             return
         }
-        if (savedInstanceState == null) startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), 1)
+        if (savedInstanceState == null) startActivityForResult(io.github.gretchycat.infiniselect.StorageAccess.directoryIntent(this, writable = true), 1)
     }
     @Deprecated("Legacy picker result")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
