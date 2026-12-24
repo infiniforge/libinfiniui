@@ -245,6 +245,7 @@ class ExternalAppPickerActivity : Activity() {
             // The original data, MIME, flags and ClipData grants survive explicit selection.
             val launch = choice.internal?.let(::Intent) ?: if (intent.getBooleanExtra(ExternalAppChooser.STAGE_EXTERNAL, false)) {
                 Intent(this, ExternalEditActivity::class.java).setData(target.data)
+                    .putExtra("displayName", fileName)
                     .putExtra(ExternalAppChooser.EXTERNAL_COMPONENT, choice.component.flattenToString())
                     .putExtra(ExternalAppChooser.EXTERNAL_ACTION, choice.action)
             } else Intent(target).setAction(choice.action).setComponent(choice.component).setPackage(null)

@@ -126,3 +126,11 @@ No GitHub account or authorization is required. Startup recovery, private stall
 traces and existing configured log-only crash exports are preserved.
 
 [Documentation index](docs/README.md) · [Development guidance](AGENTS.md) · [License](LICENSE.md).
+
+## External-file preparation feedback
+
+ExternalEditActivity reveals its floating handoff window when initial working-copy
+preparation lasts longer than 250 ms. Source checks and copying report bytes and
+a percentage, rate and ETA when the size is known; unknown lengths retain an indeterminate bar
+and show bytes read. Quick opens and unchanged-file checks on return stay hidden.
+The preparation reveal callback is removed on completion and Activity destruction.

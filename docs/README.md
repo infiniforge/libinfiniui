@@ -12,3 +12,5 @@ Shared Android viewer UI, themes, source adaptation, and common dialogs.
 
 - [README.md](../README.md) — public API overview, build instructions, and supported boundary.
 - [Original-code license scope](../LICENSE.md).
+
+- [External-file preparation feedback](../README.md#external-file-preparation-feedback).

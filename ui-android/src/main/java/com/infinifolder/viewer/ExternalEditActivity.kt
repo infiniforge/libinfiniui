@@ -25,7 +25,14 @@ class ExternalEditActivity : ViewerActivity(), ThemeChangeListener {
     private lateinit var status: TextView
     private lateinit var title: TextView
     private lateinit var progress: ProgressBar
+    private var progressPhase: String? = null
+    private var progressStartedAt = 0L
+    private var previousProgressBytes = 0L
     private var busy = false
+    private val feedbackHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val revealPreparation = Runnable {
+        if (busy && !awaitingEditor && !isFinishing && !isDestroyed) showAfterReview()
+    }
     private var pendingCopyName: String? = null
     private var pendingReview = false
     private var pendingLaunch = false
@@ -45,7 +52,7 @@ class ExternalEditActivity : ViewerActivity(), ThemeChangeListener {
         hideForReview()
         store = ExternalEdits(this)
         column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(16), dp(20), dp(12)) }
-        title = TextView(this).apply { textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD); text = "External file" }
+        title = TextView(this).apply { textSize = 18f; setTypeface(typeface, android.graphics.Typeface.BOLD); text = intent.getStringExtra("displayName") ?: "External file" }
         status = TextView(this).apply { textSize = 14f; text = "Preparing file…"; setPadding(0, dp(8), 0, dp(8)) }
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true; visibility = View.GONE }
         column.addView(title); column.addView(status); column.addView(progress,
@@ -78,7 +85,7 @@ class ExternalEditActivity : ViewerActivity(), ThemeChangeListener {
             // The source in a restored task is not a new request to launch an editor.
             finish()
         } else if (intent.data != null) {
-            work("Preparing file…") {
+            work("Preparing file…", showProgress = true) {
                 val prepared = store.prepare(intent.data!!, ::report)
                 session = prepared
                 runOnUiThread {
@@ -140,23 +147,42 @@ class ExternalEditActivity : ViewerActivity(), ThemeChangeListener {
     private fun report(message: String, bytes: Long, total: Long?) {
         runOnUiThread {
             if (!isDestroyed) {
-                status.text = message + if (total != null) "\n" + android.text.format.Formatter.formatShortFileSize(this, bytes) + " / " + android.text.format.Formatter.formatShortFileSize(this, total) else ""
+                val now = android.os.SystemClock.uptimeMillis()
+                if (message != progressPhase || bytes < previousProgressBytes) {
+                    progressPhase = message
+                    progressStartedAt = now
+                }
+                previousProgressBytes = bytes
+                val elapsed = (now - progressStartedAt).coerceAtLeast(1L)
+                val rate = bytes.toDouble() * 1000.0 / elapsed
+                val rateText = if (bytes > 0 && elapsed >= 250L && rate >= 1.0) {
+                    "\n" + android.text.format.Formatter.formatShortFileSize(this, rate.toLong()) + "/s" +
+                        (if (total != null && total > bytes) " · " +
+                            com.infinifolder.ops.formatEtaDuration(((total - bytes) / rate).toLong()) + " remaining" else "")
+                } else ""
+                val completed = android.text.format.Formatter.formatShortFileSize(this, bytes)
+                status.text = message + "\n" + completed +
+                    (if (total != null) " / " + android.text.format.Formatter.formatShortFileSize(this, total) else "") + rateText
                 progress.isIndeterminate = total == null || total <= 0
                 if (total != null && total > 0) progress.progress = (bytes.toDouble() / total * 100).toInt().coerceIn(0, 100)
             }
         }
     }
-    private fun work(message: String, action: () -> Unit) {
+    private fun work(message: String, showProgress: Boolean = false, action: () -> Unit) {
         if (busy) return
         busy = true
         status.text = message
         progress.visibility = android.view.View.VISIBLE
         progress.isIndeterminate = true
         clearActions()
+        // Brief local opens stay unobtrusive; a slow archive/remote copy gets
+        // the same floating, themed progress surface as other file work.
+        if (showProgress) feedbackHandler.postDelayed(revealPreparation, 250L)
         Thread({
             try { action() }
             catch (error: Exception) { runOnUiThread { if (!isFinishing && !isDestroyed) showFailure(error) } }
             finally { runOnUiThread {
+                feedbackHandler.removeCallbacks(revealPreparation)
                 busy = false
                 if (!isDestroyed) {
                     progress.visibility = View.GONE
@@ -185,7 +211,7 @@ class ExternalEditActivity : ViewerActivity(), ThemeChangeListener {
         clearActions()
         if (session == null) {
             if (intent.data != null) button("Retry opening file") {
-                work("Preparing file…") {
+                work("Preparing file…", showProgress = true) {
                     val prepared = store.prepare(intent.data!!, ::report)
                     session = prepared
                     runOnUiThread { intent.putExtra("session", prepared.id); launchEditor() }
@@ -508,5 +534,9 @@ class ExternalEditActivity : ViewerActivity(), ThemeChangeListener {
         outState.putBoolean("awaiting_editor", awaitingEditor)
         super.onSaveInstanceState(outState)
     }
-    override fun onDestroy() { ThemeManager.removeListener(this); super.onDestroy() }
+    override fun onDestroy() {
+        feedbackHandler.removeCallbacks(revealPreparation)
+        ThemeManager.removeListener(this)
+        super.onDestroy()
+    }
 }

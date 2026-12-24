@@ -1,6 +1,6 @@
 <resources>
     <!-- Keep the caller's listing visible before and after the external app.
-         The activity reveals its themed dialog only for edits or an error. -->
+         Slow file preparation, edits and errors reveal the themed dialog. -->
     <style name="ExternalEditHandoffTheme" parent="android:style/Theme.Material.Dialog.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowIsFloating">true</item>
